@@ -55,7 +55,7 @@ different tenant and are **not** covered.
 
 | Camera | Result |
 | --- | --- |
-| CP Plus EzyLiv, serial prefix `JAS5E…`, 5 cameras on one account | Live view works — H.265 800×448 @ 25 fps, sub stream; main stream also H.265 |
+| CP Plus EzyLiv, serial prefix `JAS5E…`, 5 cameras on one account | Live view works on three units: main stream 2304×1296 H.265 @ 25 fps, sub stream 800×448 H.265 @ 25 fps |
 | Same account, camera offline | Entities correctly report `unavailable` (cloud status is authoritative via `getDeviceState`) |
 | Same account, one unit | Does not advertise a media relay while reporting online; fails fast with "no reachable media relay" |
 

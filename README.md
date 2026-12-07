@@ -1,7 +1,7 @@
 # CP Plus EzyLiv for Home Assistant
 
-Cloud livestreams for **CP Plus EzyLiv** cameras, straight from the same
-backend the EzyLiv phone app uses.
+Cloud livestreams for **CP Plus EzyLiv** cameras through the **EzyLiv kp2p
+service** — the same backend the phone app uses.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=adityasanehi&repository=ezy-liv-hacs&category=integration)
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)

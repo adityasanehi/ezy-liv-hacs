@@ -1,0 +1,44 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "CP Plus EzyLiv",
+        "description": "Sign in with the account you use in the EzyLiv app. The integration reads your camera list and its device passwords from the EseeCloud backend so it can open the cloud stream.",
+        "data": {
+          "username": "Account (email or phone)",
+          "password": "Password"
+        }
+      },
+      "devices": {
+        "title": "Choose cameras",
+        "description": "This account has {count} cameras. Pick the ones you want in Home Assistant. You can add or remove them later from the integration options.",
+        "data": {
+          "devices": "Cameras"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The account was rejected. Check the email/phone and password.",
+      "cannot_connect": "Could not reach the EseeCloud backend.",
+      "no_devices": "This account has no cameras bound to it.",
+      "unknown": "Unexpected error, see the log for details.",
+      "no_devices_selected": "Select at least one camera."
+    },
+    "abort": {
+      "already_configured": "This account is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cameras and stream",
+        "data": {
+          "go2rtc_api": "go2rtc API URL",
+          "go2rtc_rtsp": "go2rtc RTSP URL",
+          "stream_quality": "Stream quality (0 = main, 1 = sub)",
+          "devices": "Cameras"
+        }
+      }
+    }
+  }
+}

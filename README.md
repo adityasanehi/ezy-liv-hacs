@@ -1,7 +1,7 @@
 # CP Plus EzyLiv for Home Assistant
 
-Cloud livestreams for **CP Plus EzyLiv** cameras — the ones that only work
-through the EzyLiv phone app, with no ONVIF or RTSP to point at.
+Cloud livestreams for **CP Plus EzyLiv** cameras, straight from the same
+backend the EzyLiv phone app uses.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=adityasanehi&repository=ezy-liv-hacs&category=integration)
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
@@ -14,10 +14,8 @@ through the EzyLiv phone app, with no ONVIF or RTSP to point at.
 
 ## Why this exists
 
-CP Plus EzyLiv cameras are rebranded EseeCloud / JUAN / dvr163 hardware. Their
-video never touches RTSP: the app tunnels it through the vendor's **kp2p** peer
-to peer service behind CGNAT, which is also why ONVIF, a local RTSP URL or a
-port forward will not save you.
+CP Plus EzyLiv cameras are rebranded EseeCloud / JUAN / dvr163 hardware. The
+app delivers video through the vendor's **kp2p** peer-to-peer service.
 
 This integration signs in to the same backend the app uses, picks up the camera
 list and its admin credential, speaks kp2p, and republishes the stream to

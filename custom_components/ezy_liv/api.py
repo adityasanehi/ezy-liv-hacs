@@ -14,7 +14,7 @@ Protocol notes (reverse engineered from the iOS app `com.cpplusworld.ezyliv`
 
 The device list returns the camera's own admin credential (``device_password``),
 which is exactly what the kp2p handshake needs, so a cloud login is enough to
-open the live stream - no local password, ONVIF or RTSP required.
+open the live stream using the cloud-issued credential alone.
 """
 
 from __future__ import annotations

@@ -29,6 +29,9 @@ class EzyLivOnlineSensor(EzyLivEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_name = "Online"
+    # Must stay available while the camera is offline, otherwise it could never
+    # report "off" - it would just be "unavailable" like everything else.
+    available_when_offline = True
 
     def __init__(self, coordinator: EzyLivCoordinator, eseeid: str) -> None:
         """Initialise the sensor."""

@@ -37,6 +37,10 @@ on a different network, or simply has no ONVIF/RTSP exposed at all.
   relay in its ACK even though the cloud reports it online, so it cannot be
   attached yet; the transport reports this as
   "no reachable media relay" instead of hanging.
+* Online state comes from the signed `DeviceApi/getDeviceState` call, not from
+  the `status` field of `list_v3` - that field said `1` for a camera that
+  `getDeviceState` reported as `0`, so it is stale and must not drive
+  availability.
 
 ## How it works
 
@@ -74,6 +78,13 @@ on a different network, or simply has no ONVIF/RTSP exposed at all.
 | Battery / Signal / Last seen | Whatever the cloud reports for the model |
 | Spotlight | `R/LightManCtrl` over the control channel |
 | Wake up | TLS wake-up for battery cameras that sleep |
+
+**Availability.** When the cloud reports a camera offline, the live camera,
+spotlight, PTZ and wake entities go `unavailable` - there is nothing to talk
+to. The Online binary sensor stays available and reports `off`, and the
+battery / signal / last-seen sensors keep their last known values instead of
+disappearing. An offline camera therefore shows as unavailable rather than as
+a frozen last frame.
 | PTZ up/down/left/right | Safe timed pulse with automatic stop |
 
 ## Installation

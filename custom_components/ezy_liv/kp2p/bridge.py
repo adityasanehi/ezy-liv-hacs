@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kp2p.transport import Kp2pConnection
 
 RECONNECT_DELAY = 3.0
+MAX_RECONNECT_DELAY = 60.0
 
 
 def log(*args: object) -> None:
@@ -35,20 +36,24 @@ def log(*args: object) -> None:
 
 
 def _iter_frames(eseeid: str, login_hash: str, channel: int, stream: int, channel_count: int):
-    """Yield video frames, reconnecting forever."""
+    """Yield video frames, reconnecting forever with a backoff."""
+    failures = 0
     while True:
         connection = Kp2pConnection(eseeid, login_hash, channel_count=channel_count)
         try:
             connection.connect()
+            failures = 0
             log(f"connected via relay {connection.relay_ip}, opening ch{channel} stream{stream}")
             connection.open_stream(channel=channel, stream=stream)
             yield from connection.frames()
             log("stream ended, reconnecting")
         except Exception as err:
-            log(f"session failed: {err}")
+            failures += 1
+            log(f"session failed ({failures} in a row): {err}")
         finally:
             connection.close()
-        time.sleep(RECONNECT_DELAY)
+        delay = min(RECONNECT_DELAY * (2 ** min(failures, 5)), MAX_RECONNECT_DELAY)
+        time.sleep(delay)
 
 
 def _spawn_ffmpeg(output: str, fps: int = 25) -> subprocess.Popen:

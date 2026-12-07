@@ -11,9 +11,19 @@ from .coordinator import EzyLivCoordinator
 
 
 class EzyLivEntity(CoordinatorEntity[EzyLivCoordinator]):
-    """Base entity bound to one camera channel."""
+    """Base entity bound to one camera channel.
+
+    Entities whose purpose is to *act* on the camera (live view, spotlight,
+    PTZ, wake) become ``unavailable`` as soon as the cloud reports the camera
+    offline, because there is nothing to talk to. Entities that *report* state
+    (the online sensor, battery, signal, last seen) set
+    ``available_when_offline`` so the last known values stay readable - in
+    particular the online sensor must stay available, otherwise it could never
+    show "off" instead of "unavailable".
+    """
 
     _attr_has_entity_name = True
+    available_when_offline: bool = False
 
     def __init__(
         self, coordinator: EzyLivCoordinator, eseeid: str, channel: int = 0
@@ -42,8 +52,10 @@ class EzyLivEntity(CoordinatorEntity[EzyLivCoordinator]):
 
     @property
     def available(self) -> bool:
-        """Return True while the camera is reachable."""
-        return super().available and self.eseeid in self.coordinator.data
+        """Return False when the camera is gone or reported offline."""
+        if not super().available or self.eseeid not in self.coordinator.data:
+            return False
+        return self.available_when_offline or self.device.online
 
     @property
     def online(self) -> bool:

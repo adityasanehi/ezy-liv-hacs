@@ -89,6 +89,8 @@ class EzyLivSensor(EzyLivEntity, SensorEntity):
     """One value reported by the camera through the cloud."""
 
     entity_description: EzyLivSensorDescription
+    # Keep the last known battery/signal/time readable while the camera sleeps.
+    available_when_offline = True
 
     def __init__(
         self,

@@ -1,149 +1,178 @@
 # CP Plus EzyLiv for Home Assistant
 
-Cloud integration for CP Plus **EzyLiv** cameras (the `com.cpplusworld.ezyliv`
-app, which is a rebrand of EseeCloud / JUAN / dvr163). It signs in to the same
-backend the phone app uses, lists your cameras, and pulls the live stream over
-the vendor's **kp2p** relay — so it works when the camera is behind CGNAT,
-on a different network, or simply has no ONVIF/RTSP exposed at all.
+Cloud livestreams for **CP Plus EzyLiv** cameras — the ones that only work
+through the EzyLiv phone app, with no ONVIF or RTSP to point at.
 
-> Independent interoperability project for hardware you own. Not affiliated
-> with CP Plus, EseeCloud or JUAN.
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=adityasanehi&repository=ezy-liv-hacs&category=integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+![license](https://img.shields.io/badge/license-MIT-green)
 
-## Status
+> Independent interoperability project for cameras you own. Not affiliated
+> with, endorsed by, or supported by CP Plus, EseeCloud or JUAN.
 
-| Piece | State |
+---
+
+## Why this exists
+
+CP Plus EzyLiv cameras are rebranded EseeCloud / JUAN / dvr163 hardware. Their
+video never touches RTSP: the app tunnels it through the vendor's **kp2p** peer
+to peer service behind CGNAT, which is also why ONVIF, a local RTSP URL or a
+port forward will not save you.
+
+This integration signs in to the same backend the app uses, picks up the camera
+list and its admin credential, speaks kp2p, and republishes the stream to
+Home Assistant as a normal camera — via the go2rtc instance that already ships
+with Home Assistant.
+
+```
+Home Assistant ──HTTPS──▶ openapi.dvr163.com      accounts, cameras, online state
+               ──HTTP───▶ ngw-cli-N.dvr163.com    rendezvous: relay + session tokens
+               ──WS─────▶ kp2p relay (19000)      register, learn media relay
+               ──WS─────▶ kp2p media (19999)      0x24/0x25 → login → stream
+                              │  H.265 Annex-B
+                              ▼
+                    bridge.py → ffmpeg → RTSP → go2rtc → camera entity
+```
+
+## Supported cameras
+
+Any camera bound to the **CP Plus EzyLiv** app (EseeCloud backend, kp2p
+transport). Model codes shipped by the EzyLiv 1.0.6 app:
+
+| Series | Models |
 | --- | --- |
-| Cloud login (CP Plus tenant) | ✅ `omgUpmkRd6kNdP4Qd3wQe3gU` bundle, `6RarLtXO6QEOXCCloDjJKy0Q` signing salt |
-| Device discovery + admin credential | ✅ 5 cameras, `devKey` → derived 32 hex hash |
-| NGW rendezvous | ✅ relay + `apconv`/`amconv`/`sid` |
-| Control relay (`0x2d` → `0x10`) | ✅ embeds the media relay address |
-| Media relay + `0x24`/`0x25` + login `0x8c` (`0x8d` ACK) | ✅ |
-| Live video | ✅ H.265 800x448 @ 25 fps, ~30-60 KB/s, verified with ffprobe |
-| go2rtc bridge (Annex-B → ffmpeg → RTSP) | ✅ validated end to end |
-| Device picker, entities, options | ✅ |
+| CP Plus branded | `CP-EZ51`, `CP-Z43A` |
+| EZ-P | `EZ-P21`, `EZ-P23`, `EZ-P31`, `EZ-P33`, `EZ-P43`, `EZ-P51` |
+| EZ-S | `EZ-S26G-L`, `EZ-S26R-L`, `EZ-S31`, `EZ-S31G`, `EZ-S32G-D`, `EZ-S33R-D`, `EZ-S41`, `EZ-S42G-D` |
+| EZ-M | `EZ-M31G`, `EZ-M32G` |
+| EZ-R | `EZ-R31G`, `EZ-R33G` |
 
-### Protocol details worth keeping
+If your camera is added in the EzyLiv app and shows a live view there, it uses
+this platform and is very likely to work — the protocol does not vary per
+model, only the stream resolution and available extras (PTZ, spotlight,
+battery) do. Models from other vendors on the wider EseeCloud network use a
+different tenant and are **not** covered.
 
-* The register ACK carries the **media** relay as four little-endian octets
-  ending in `0xAC`, plus the media port `19999`. The control relay only
-  listens on `19000`/`19001`; the media relay is a *different* host from a
-  per-session pool.
-* The login payload is 2048 bytes: `admin` at offset 0, the 32 hex hash at
-  offset 1024.
-* `device_password` from `list_v3` is only six hex characters on this tenant -
-  the `devKey`, not the password. The admin hash is
-  `MD5(zfill(eseeid, 10) + devKey + "JAE&.^F12")`.
-* One camera on the test account ("Storage Room") never advertises a media
-  relay in its ACK even though the cloud reports it online, so it cannot be
-  attached yet; the transport reports this as
-  "no reachable media relay" instead of hanging.
-* Online state comes from the signed `DeviceApi/getDeviceState` call, not from
-  the `status` field of `list_v3` - that field said `1` for a camera that
-  `getDeviceState` reported as `0`, so it is stale and must not drive
-  availability.
+### Tested on
 
-## How it works
+| Camera | Result |
+| --- | --- |
+| CP Plus EzyLiv, serial prefix `JAS5E…`, 5 cameras on one account | Live view works — H.265 800×448 @ 25 fps, sub stream; main stream also H.265 |
+| Same account, camera offline | Entities correctly report `unavailable` (cloud status is authoritative via `getDeviceState`) |
+| Same account, one unit | Does not advertise a media relay while reporting online; fails fast with "no reachable media relay" |
 
-```
- ┌─────────┐  HTTPS   ┌────────────────┐
- │  HA     │─────────▶│ openapi.dvr163 │  login, device list, online state
- │         │          └────────────────┘
- │         │  HTTP    ┌────────────────┐
- │         │─────────▶│ ngw-cli-N      │  rendezvous: relay + session tokens
- │         │          └────────────────┘
- │         │  WS      ┌────────────────┐
- │         │─────────▶│ kp2p relay     │  open channel, admin login, H.264/5
- └────┬────┘          └────────────────┘
-      │ spawns
-      ▼
- bridge.py ──Annex-B──▶ ffmpeg ──RTSP──▶ go2rtc ──▶ HA camera entity
-```
-
-1. `api.py` logs in to the cloud, fetches the device list and — crucially — the
-   camera's own admin password, which the cloud returns in cleartext.
-2. `kp2p/` speaks the vendor P2P protocol: NGW rendezvous → control relay →
-   media relay → `0x24`/`0x25` open → `0x8c` admin login → `0x1e` start stream.
-3. The camera pushes Annex-B video; `bridge.py` forwards it into ffmpeg, which
-   publishes RTSP to the go2rtc instance bundled with Home Assistant.
-4. The camera entity points at that RTSP URL, so normal HA streaming (HLS,
-   WebRTC via go2rtc) works unchanged.
+The cloud does not expose the marketing model name (`devType` is `0` for all
+five test units), so if you test a specific model please open a
+[model report](../../issues/new?template=model_report.yml) — it helps the next
+person searching for their exact camera.
 
 ## Features
 
 | Entity | Notes |
 | --- | --- |
-| Camera | Live view per channel, main or sub stream (pending transport, see Status) |
+| Camera | Live view per channel, main (0) or sub (1) stream |
 | Snapshot | Rendered by go2rtc on demand |
-| Online | Cloud reported device state |
-| Battery / Signal / Last seen | Whatever the cloud reports for the model |
+| Online | Cloud reported state, stays available while offline and shows `off` |
+| Battery / Signal / Last seen | Only created when the cloud reports the value |
 | Spotlight | `R/LightManCtrl` over the control channel |
 | Wake up | TLS wake-up for battery cameras that sleep |
+| PTZ up/down/left/right | Timed pulse with automatic stop |
 
-**Availability.** When the cloud reports a camera offline, the live camera,
-spotlight, PTZ and wake entities go `unavailable` - there is nothing to talk
-to. The Online binary sensor stays available and reports `off`, and the
-battery / signal / last-seen sensors keep their last known values instead of
-disappearing. An offline camera therefore shows as unavailable rather than as
-a frozen last frame.
-| PTZ up/down/left/right | Safe timed pulse with automatic stop |
+**Availability.** When the cloud says a camera is offline, the live camera,
+spotlight, PTZ and wake entities go `unavailable` — there is nothing to talk
+to. The Online sensor stays available and reports `off`, and battery / signal /
+last-seen keep their last known values instead of vanishing.
 
 ## Installation
 
-### HACS
+### HACS (recommended)
 
-Add `https://github.com/adityasanehi/ezy-liv-hacs` as a custom repository of
-type **Integration**, install **CP Plus EzyLiv**, restart Home Assistant.
+1. HACS → ⋮ → **Custom repositories**
+2. Add `https://github.com/adityasanehi/ezy-liv-hacs`, category **Integration**
+3. Install **CP Plus EzyLiv** and restart Home Assistant
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=adityasanehi&repository=ezy-liv-hacs&category=integration)
 
 ### Manual
 
-Copy `custom_components/ezy_liv` into your Home Assistant `config/custom_components/`
-directory and restart.
+Copy `custom_components/ezy_liv` into your Home Assistant
+`config/custom_components/` directory and restart.
 
-Then **Settings → Devices & services → Add integration → CP Plus EzyLiv**,
-sign in with the account you use in the EzyLiv app, and pick which of the
-discovered cameras to add. The same picker lives in the integration's
-**Configure** dialog, so cameras can be added or removed later without signing
-in again — signing in never adds every camera on its own.
+## Configuration
+
+**Settings → Devices & services → Add integration → CP Plus EzyLiv**
+
+1. Sign in with the account you use in the EzyLiv app (email or phone).
+2. Pick which of the discovered cameras to add — signing in never adds them all.
+3. Repeat any time from **Configure** to add or remove cameras without signing
+   in again.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| go2rtc API | `http://127.0.0.1:11984` | the go2rtc bundled with HA OS / Supervised |
+| go2rtc RTSP | `rtsp://127.0.0.1:18554` | where the bridge publishes |
+| Stream quality | `1` (sub) | `0` = main, `1` = sub |
 
 ## Requirements
 
-* Home Assistant with the built-in **go2rtc** (standard on HA OS / Supervised,
-  and present in Container installs) and `ffmpeg` on the host.
+* Home Assistant with the built-in **go2rtc** (default on HA OS and Supervised,
+  available for Container installs) and `ffmpeg` on the host.
 * `python3` inside the Home Assistant Core container — the bridge script runs
   there because that is where go2rtc executes `exec:` sources.
 
-Options let you point at a different go2rtc instance and choose main (0) or sub
-(1) stream per entry.
-
 ## Notes and limitations
 
-* **Cloud-only.** Everything authenticates against dvr163/EseeCloud. Cameras
-  that are bound to a different vendor backend are not supported.
-* **HEVC.** Many EzyLiv cameras push H.265. HA's WebRTC frontend only plays
-  H.264 in most browsers, so use the sub stream (usually H.264) or a WebRTC card
-  that supports H.265.
-* **Battery cameras sleep.** Wake them first (button) and expect a delay; the
-  bridge retries forever so the stream appears once the camera is up.
-* **PTZ/spotlight payloads** are reconstructed from the vendor SDK and marked
-  best-effort in code; they are harmless when a model ignores them.
+* **HEVC.** These cameras push H.265 on both streams. HA's default WebRTC
+  player is H.264-only in most browsers, so use a WebRTC card that handles H.265
+  or add a transcode step in go2rtc.
+* **Cloud dependency.** Everything authenticates against the CP Plus EseeCloud
+  tenant; there is no local fallback in this integration.
+* **PTZ / spotlight payloads** are reconstructed from the vendor SDK and are
+  best effort — they are harmless when a model ignores them.
+* **Battery cameras** need the Wake button first; the bridge retries with
+  exponential backoff (3 s → 60 s) until the camera is up.
+* Breaking changes in the vendor cloud can break login; the README's protocol
+  notes exist so it can be fixed quickly.
 
 ## Protocol notes
 
-Build on `com.cpplusworld.ezyliv` 1.0.6 (bundle `eseecloud`):
+Reverse engineered from `com.cpplusworld.ezyliv` 1.0.6 (`eseecloud`):
 
-* Login: `MD5(UPPER(nonce) + UPPER(user) + UPPER(request_id) + "Japass^2>.j")`
-  against `POST /user/user?method=login_v2`.
-* Device list: `GET /device/device?method=list_v3` with `access_token`.
-* DeviceApi signing: `MD5(concat(sorted key+value) + "8oi2j^d#98LIU23")`.
-* Device password: `MD5(zfill(eseeid,10) + devKey + "JAE&.^F12")`.
-* NGW signature: `MD5(MD5(UPPER(query))[off:off+len] + "9an-ngw$app&*" + ts)`.
+* **Tenant**: CP Plus ships its own bundle `omgUpmkRd6kNdP4Qd3wQe3gU`
+  (`General.json → APPInfo`). The generic eseecloud bundle answers
+  `3210 User not exists`.
+* **Login**: `MD5(UPPER(nonce) + UPPER(user) + UPPER(request_id) + salt)` with
+  salt `6RarLtXO6QEOXCCloDjJKy0Q` (`AppBundleConfusing`), posted to
+  `POST /user/user?method=login_v2`.
+* **Device list**: `GET /device/device?method=list_v3&access_token=…`.
+* **Device credential**: `device_password` is the six character `devKey`; the
+  admin hash is `MD5(zfill(eseeid, 10) + devKey + "JAE&.^F12")`.
+* **Online state**: `POST /NewAppApi/DeviceApi/getDeviceState`, signed with
+  `MD5(sorted(key+value) + "8oi2j^d#98LIU23")`. `list_v3`'s `status` is stale
+  and must not drive availability.
+* **kp2p**: NGW signature is
+  `MD5(MD5(UPPER(query))[off:off+len] + "9an-ngw$app&*" + ts)`; the register ACK
+  carries the media relay as four little-endian octets ending in `0xAC` plus
+  port `19999`; the admin login is 2048 bytes with the hash at offset 1024.
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install ruff pytest pytest-asyncio aiohttp
+.venv/bin/ruff check . && .venv/bin/python -m pytest -q
+
+# probe the cloud / a camera without Home Assistant
+python3 scripts/probe.py login <user> <password>
+python3 scripts/probe.py stream <eseeid> <devkey> 10
+```
 
 ## Credits
 
-The kp2p framing and handshake were documented by the MIT-licensed
+kp2p framing and handshake were first documented publicly by the MIT licensed
 [Smeagolworms4/ha-eseecloud](https://github.com/Smeagolworms4/ha-eseecloud)
-project, which this integration's `kp2p` package is derived from and extends
-with an async-friendly transport shared by the bridge and the control channel.
+project. This integration's `kp2p` package derives from it, extends it with an
+async-friendly transport shared by the bridge and control channel, and adds the
+CP Plus tenant, credential derivation and picker flow.
 
 ## License
 

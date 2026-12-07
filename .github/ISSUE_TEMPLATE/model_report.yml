@@ -1,0 +1,50 @@
+name: Camera model report
+description: Tell us which CP Plus EzyLiv model you tested so it can be listed as supported
+title: "[Model] "
+labels: ["model-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Please do not include your account, camera ID or
+        serial number — a masked value (`JAS5E…`) is enough.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: Printed on the camera label or shown in the EzyLiv app.
+      placeholder: EZ-S31G
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware / app version
+      placeholder: EzyLiv 1.0.6, firmware 1.5.1.44
+  - type: dropdown
+    id: result
+    attributes:
+      label: What worked
+      multiple: true
+      options:
+        - Live view (main stream)
+        - Live view (sub stream)
+        - Snapshot
+        - PTZ
+        - Spotlight
+        - Battery / signal sensors
+        - Wake up
+        - Online state
+        - Nothing (describe below)
+    validations:
+      required: true
+  - type: input
+    id: resolution
+    attributes:
+      label: Stream resolution and codec
+      placeholder: 800x448 H.265 25 fps
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything unusual
+      description: Errors, log lines, whether the camera sleeps, anything that had to be changed.

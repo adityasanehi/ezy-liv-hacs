@@ -33,11 +33,13 @@
       "init": {
         "title": "Cameras and stream",
         "data": {
+          "devices": "Cameras",
+          "wake_always": "Show the wake button for every camera",
           "go2rtc_api": "go2rtc API URL",
           "go2rtc_rtsp": "go2rtc RTSP URL",
-          "stream_quality": "Stream quality (0 = main, 1 = sub)",
-          "devices": "Cameras"
-        }
+          "stream_quality": "Stream quality (0 = main, 1 = sub)"
+        },
+        "description": "Cameras on this account: {count}. Pick the ones to keep, optionally label each model (the cloud reports none), and tune the stream."
       }
     }
   }

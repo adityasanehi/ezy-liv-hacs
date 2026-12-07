@@ -17,6 +17,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -40,7 +41,9 @@ from .const import (
     CONF_DEVICES,
     CONF_GO2RTC_API,
     CONF_GO2RTC_RTSP,
+    CONF_MODELS,
     CONF_STREAM_QUALITY,
+    CONF_WAKE_ALWAYS,
     DEFAULT_GO2RTC_API,
     DEFAULT_GO2RTC_RTSP,
     DOMAIN,
@@ -160,6 +163,8 @@ class EzyLivConfigFlow(ConfigFlow, domain=DOMAIN):
                     },
                     options={
                         CONF_DEVICES: chosen,
+                        CONF_MODELS: {},
+                        CONF_WAKE_ALWAYS: False,
                         CONF_GO2RTC_API: DEFAULT_GO2RTC_API,
                         CONF_GO2RTC_RTSP: DEFAULT_GO2RTC_RTSP,
                         CONF_STREAM_QUALITY: 1,
@@ -181,16 +186,21 @@ class EzyLivConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class EzyLivOptionsFlow(OptionsFlow):
-    """Add or remove cameras and tune the stream."""
+    """Add or remove cameras, label models and tune the stream."""
 
     def __init__(self) -> None:
         """Initialise flow state."""
         self._devices: list[EseeDevice] = []
 
+    @staticmethod
+    def model_key(device: EseeDevice) -> str:
+        """Return the form key for one camera's model override."""
+        return f"Model for {device.name} ({device.eseeid})"
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the camera picker and stream settings."""
+        """Show the camera picker, model labels and stream settings."""
         errors: dict[str, str] = {}
         if not self._devices:
             client = EzyLivClient(
@@ -205,21 +215,65 @@ class EzyLivOptionsFlow(OptionsFlow):
                 _LOGGER.warning("could not refresh the camera list: %s", err)
                 errors["base"] = "cannot_connect"
 
+        options = self.config_entry.options
+        selected = options.get(CONF_DEVICES) or [device.eseeid for device in self._devices]
+        models = dict(options.get(CONF_MODELS) or {})
+
         if user_input is not None:
             chosen = user_input.get(CONF_DEVICES) or []
             if not chosen:
                 errors["base"] = "no_devices_selected"
             else:
-                return self.async_create_entry(title="", data=user_input)
+                data = {
+                    key: value
+                    for key, value in user_input.items()
+                    if not key.startswith("Model for ")
+                }
+                data[CONF_MODELS] = {
+                    device.eseeid: str(user_input.get(self.model_key(device), "")).strip()
+                    for device in self._devices
+                    if str(user_input.get(self.model_key(device), "")).strip()
+                }
+                return self.async_create_entry(title="", data=data)
 
-        current = self.config_entry.options.get(
-            CONF_DEVICES, [device.eseeid for device in self._devices]
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_DEVICES, default=selected): SelectSelector(
+                    SelectSelectorConfig(
+                        options=device_options(self._devices),
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_WAKE_ALWAYS, default=bool(options.get(CONF_WAKE_ALWAYS, False))
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_GO2RTC_API, default=options.get(CONF_GO2RTC_API, DEFAULT_GO2RTC_API)
+                ): str,
+                vol.Optional(
+                    CONF_GO2RTC_RTSP, default=options.get(CONF_GO2RTC_RTSP, DEFAULT_GO2RTC_RTSP)
+                ): str,
+                vol.Optional(
+                    CONF_STREAM_QUALITY, default=options.get(CONF_STREAM_QUALITY, 1)
+                ): NumberSelector(
+                    NumberSelectorConfig(min=0, max=1, step=1, mode=NumberSelectorMode.BOX)
+                ),
+            }
         )
-        schema = SETTINGS_SCHEMA.extend(device_schema(self._devices, current).schema)
+        for device in self._devices:
+            schema = schema.extend(
+                {
+                    vol.Optional(
+                        self.model_key(device), default=models.get(device.eseeid, "")
+                    ): TextSelector(
+                        TextSelectorConfig(type=TextSelectorType.TEXT)
+                    )
+                }
+            )
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(
-                schema, self.config_entry.options
-            ),
+            data_schema=schema,
             errors=errors,
+            description_placeholders={"count": str(len(self._devices))},
         )

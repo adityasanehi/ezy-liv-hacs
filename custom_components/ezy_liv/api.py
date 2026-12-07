@@ -93,6 +93,40 @@ class EseeDevice:
         return ""
 
     @property
+    def reported_model(self) -> str:
+        """Return the model string the cloud reports, if it is meaningful.
+
+        CP Plus tenants return ``devisetype: 0`` for every camera, so this is
+        usually empty and the user-supplied override or a generic label wins.
+        """
+        candidate = self.dev_type.strip()
+        if candidate in ("", "0", "none", "null"):
+            return ""
+        return candidate
+
+    @property
+    def has_battery(self) -> bool:
+        """Return True when the camera looks like a battery-powered unit.
+
+        The cloud only exposes a handful of fields per model, so this checks
+        the common battery keys and treats an explicit ``powerType`` as
+        authoritative. Cameras that hide the information can still get the
+        wake button through the integration option.
+        """
+        for key in ("battery", "batteryPower", "batteryLevel", "battery_percent"):
+            value = self.raw.get(key)
+            if isinstance(value, bool):
+                return value
+            try:
+                if value is not None and int(value) > 0:
+                    return True
+            except (TypeError, ValueError):
+                continue
+        if str(self.raw.get("powerType", "")).lower() in ("battery", "solar", "battery_solar"):
+            return True
+        return bool(self.raw.get("isBattery")) or bool(self.raw.get("batteryPowered"))
+
+    @property
     def channels(self) -> list[int]:
         """Return the channel indexes this device exposes."""
         return list(range(max(1, self.channel_count)))

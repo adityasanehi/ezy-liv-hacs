@@ -37,6 +37,8 @@ DEFAULT_GO2RTC_RTSP = "rtsp://127.0.0.1:18554"
 
 # Options
 CONF_DEVICES = "devices"
+CONF_MODELS = "models"  # {eseeid: "EZ-P31"} - the cloud does not report a model
+CONF_WAKE_ALWAYS = "wake_always"
 CONF_STREAM_QUALITY = "stream_quality"
 STREAM_MAIN = "main"
 STREAM_SUB = "sub"

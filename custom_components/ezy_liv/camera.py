@@ -59,6 +59,7 @@ async def async_setup_entry(
     for device in coordinator.data.values():
         for channel in device.channels:
             entities.append(EzyLivCamera(coordinator, device.eseeid, channel, quality))
+    _LOGGER.debug("creating %d camera entities", len(entities))
     async_add_entities(entities)
 
 
@@ -79,6 +80,9 @@ class EzyLivCamera(EzyLivEntity, Camera):
         Camera.__init__(self)
         self._quality = quality
         self._stream: Go2RtcStream | None = None
+        # Without a unique_id the entity never enters the entity registry, so
+        # it is missing from the device page and from the entity list.
+        self._attr_unique_id = f"{eseeid}_{channel}"
         self._attr_name = None if self.device.channel_count < 2 else f"Channel {channel + 1}"
 
     async def async_added_to_hass(self) -> None:
@@ -104,7 +108,16 @@ class EzyLivCamera(EzyLivEntity, Camera):
         try:
             await stream.async_register()
         except Go2RtcError as err:
-            _LOGGER.warning("go2rtc registration failed for %s: %s", self.name, err)
+            _LOGGER.warning(
+                "go2rtc registration failed for %s (%s): %s - set the go2rtc API "
+                "URL in the integration options",
+                self.name,
+                api,
+                err,
+            )
+            return
+        except Exception:
+            _LOGGER.exception("unexpected error registering the stream for %s", self.name)
             return
         self.coordinator.streams[stream.name] = stream
         self._stream = stream

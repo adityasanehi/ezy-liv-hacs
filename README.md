@@ -68,7 +68,7 @@ person searching for their exact camera.
 
 | Entity | Notes |
 | --- | --- |
-| Camera | Live view per channel, main (0) or sub (1) stream |
+| Camera | Live view per channel, main (0) or sub (1) stream, registered to the device page |
 | Snapshot | Rendered by go2rtc on demand |
 | Online | Cloud reported state, stays available while offline and shows `off` |
 | Battery / Signal / Last seen | Only created when the cloud reports the value |
@@ -104,6 +104,14 @@ Copy `custom_components/ezy_liv` into your Home Assistant
 2. Pick which of the discovered cameras to add — signing in never adds them all.
 3. Repeat any time from **Configure** to add or remove cameras without signing
    in again.
+
+The EzyLiv cloud reports `devicetype: 0` for every camera, so the options form
+also offers a **model label per camera** — set it to the model printed on the
+unit (for example `EZ-P31`) and it becomes the model on the device page. Leave
+it empty to keep the generic label.
+
+**Wake up** is only created for cameras that look battery powered (the cloud
+almost never says so), with an option to show it on every camera.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

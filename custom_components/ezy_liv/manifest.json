@@ -1,13 +1,17 @@
 {
   "domain": "ezy_liv",
   "name": "CP Plus EzyLiv",
-  "codeowners": ["@adityasanehi"],
+  "codeowners": [
+    "@adityasanehi"
+  ],
   "config_flow": true,
-  "dependencies": ["stream"],
+  "dependencies": [
+    "stream"
+  ],
   "documentation": "https://github.com/adityasanehi/ezy-liv-hacs",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/adityasanehi/ezy-liv-hacs/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

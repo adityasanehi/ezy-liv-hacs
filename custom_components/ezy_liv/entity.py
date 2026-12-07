@@ -6,7 +6,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import EseeDevice
-from .const import DOMAIN
+from .const import CONF_MODELS, DOMAIN
 from .coordinator import EzyLivCoordinator
 
 
@@ -39,6 +39,18 @@ class EzyLivEntity(CoordinatorEntity[EzyLivCoordinator]):
         return self.coordinator.data[self.eseeid]
 
     @property
+    def model_name(self) -> str:
+        """Return the model shown on the device page.
+
+        CP Plus reports ``devicetype: 0`` for every camera, so the model comes
+        from the per-camera override in the options, then from the cloud if it
+        ever carries something meaningful, then a generic label.
+        """
+        overrides = self.coordinator.config_entry.options.get(CONF_MODELS) or {}
+        override = str(overrides.get(self.eseeid, "") or "").strip()
+        return override or self.device.reported_model or "EzyLiv camera"
+
+    @property
     def device_info(self) -> DeviceInfo:
         """Describe the camera in the device registry."""
         device = self.device
@@ -46,7 +58,7 @@ class EzyLivEntity(CoordinatorEntity[EzyLivCoordinator]):
             identifiers={(DOMAIN, device.eseeid)},
             name=device.name,
             manufacturer="CP Plus",
-            model=device.dev_type or "EzyLiv camera",
+            model=self.model_name,
             serial_number=device.eseeid,
         )
 

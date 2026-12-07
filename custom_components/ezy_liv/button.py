@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import CONF_WAKE_ALWAYS
 from .coordinator import EzyLivCoordinator
 from .entity import EzyLivEntity
 from .kp2p.session import ptz_pulse
@@ -20,9 +21,13 @@ async def async_setup_entry(
 ) -> None:
     """Add wake and PTZ buttons for every camera."""
     coordinator: EzyLivCoordinator = entry.runtime_data
+    wake_always = bool(entry.options.get(CONF_WAKE_ALWAYS, False))
     entities: list[ButtonEntity] = []
-    for eseeid in coordinator.data:
-        entities.append(EzyLivWakeButton(coordinator, eseeid))
+    for eseeid, device in coordinator.data.items():
+        # Waking only makes sense for a camera that sleeps on battery. The
+        # cloud rarely reports that, so it is opt-in through the options.
+        if device.has_battery or wake_always:
+            entities.append(EzyLivWakeButton(coordinator, eseeid))
         for direction in ("up", "down", "left", "right"):
             entities.append(EzyLivPtzButton(coordinator, eseeid, direction))
     async_add_entities(entities)

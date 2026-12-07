@@ -19,8 +19,8 @@ app delivers video through the vendor's **kp2p** peer-to-peer service.
 
 This integration signs in to the same backend the app uses, picks up the camera
 list and its admin credential, speaks kp2p, and republishes the stream to
-Home Assistant as a normal camera — via the go2rtc instance that already ships
-with Home Assistant.
+Home Assistant as a normal camera. Home Assistant's go2rtc provider can deliver
+the video to the dashboard over WebRTC.
 
 ```
 Home Assistant ──HTTPS──▶ openapi.dvr163.com      accounts, cameras, online state
@@ -29,7 +29,7 @@ Home Assistant ──HTTPS──▶ openapi.dvr163.com      accounts, cameras, o
                ──WS─────▶ kp2p media (19999)      0x24/0x25 → login → stream
                               │  H.265 Annex-B
                               ▼
-                    bridge.py → ffmpeg → RTSP → go2rtc → camera entity
+                    bridge.py → ffmpeg → local HTTP → Home Assistant → WebRTC or HLS
 ```
 
 ## Supported cameras
@@ -69,7 +69,7 @@ person searching for their exact camera.
 | Entity | Notes |
 | --- | --- |
 | Camera | Live view per channel, main (0) or sub (1) stream, registered to the device page |
-| Snapshot | Rendered by go2rtc on demand |
+| Snapshot | Generated from the camera stream on demand |
 | Online | Cloud reported state, stays available while offline and shows `off` |
 | Battery / Signal / Last seen | Only created when the cloud reports the value |
 | Spotlight | `R/LightManCtrl` over the control channel |
@@ -115,22 +115,23 @@ almost never says so), with an option to show it on every camera.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| go2rtc API | `http://127.0.0.1:11984` | the go2rtc bundled with HA OS / Supervised |
-| go2rtc RTSP | `rtsp://127.0.0.1:18554` | where the bridge publishes |
+| go2rtc API | `http://127.0.0.1:11984` | Legacy external go2rtc setting |
+| go2rtc RTSP | `rtsp://127.0.0.1:18554` | Legacy external go2rtc setting |
 | Stream quality | `1` (sub) | `0` = main, `1` = sub |
+
+With both go2rtc options at their defaults, EzyLiv serves media on a private
+loopback HTTP URL. Home Assistant handles WebRTC through its go2rtc provider
+when available, and can also serve HLS through its Stream integration.
 
 ## Requirements
 
-* Home Assistant with the built-in **go2rtc** (default on HA OS and Supervised,
-  available for Container installs) and `ffmpeg` on the host.
-* `python3` inside the Home Assistant Core container — the bridge script runs
-  there because that is where go2rtc executes `exec:` sources.
+* `ffmpeg` available to Home Assistant Core.
+* For WebRTC playback, Home Assistant's **go2rtc** integration must be active.
 
 ## Notes and limitations
 
-* **HEVC.** These cameras push H.265 on both streams. HA's default WebRTC
-  player is H.264-only in most browsers, so use a WebRTC card that handles H.265
-  or add a transcode step in go2rtc.
+* **HEVC.** These cameras push H.265 on both streams. The integration preserves
+  H.265, so the dashboard client must support it in the selected playback mode.
 * **Cloud dependency.** Everything authenticates against the CP Plus EseeCloud
   tenant; there is no local fallback in this integration.
 * **PTZ / spotlight payloads** are reconstructed from the vendor SDK and are

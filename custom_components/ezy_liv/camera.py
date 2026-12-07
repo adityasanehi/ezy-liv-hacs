@@ -1,12 +1,14 @@
-"""Camera entities backed by the kp2p bridge and go2rtc."""
+"""Camera entities backed by the kp2p bridge."""
 
 from __future__ import annotations
 
 import logging
+import shlex
 import shutil
 import sys
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera.helper import async_get_stream_image
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -23,6 +25,7 @@ from .const import (
 from .coordinator import EzyLivCoordinator
 from .entity import EzyLivEntity
 from .go2rtc import Go2RtcError, Go2RtcStream
+from .local_stream import LocalStream
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,14 +42,18 @@ def bridge_command(
     channel: int,
     stream: int,
     channels: int,
-) -> str:
-    """Build the ``exec:`` command go2rtc runs for this channel."""
+) -> list[str]:
+    """Build the command that reads this channel's cloud video."""
     script = hass.config.path(f"custom_components/{DOMAIN}/kp2p/bridge.py")
-    python = shutil.which("python3") or sys.executable or "python3"
-    return (
-        f"{python} {script} --eseeid {eseeid} --hash {login_hash}"
-        f" --channel {channel} --stream {stream} --channels {channels} --output {{output}}"
-    )
+    return [
+        sys.executable,
+        script,
+        "--eseeid", eseeid,
+        "--hash", login_hash,
+        "--channel", str(channel),
+        "--stream", str(stream),
+        "--channels", str(channels),
+    ]
 
 
 async def async_setup_entry(
@@ -80,30 +87,45 @@ class EzyLivCamera(EzyLivEntity, Camera):
         Camera.__init__(self)
         self._quality = quality
         self._stream: Go2RtcStream | None = None
+        self._local_stream: LocalStream | None = None
         # Without a unique_id the entity never enters the entity registry, so
         # it is missing from the device page and from the entity list.
         self._attr_unique_id = f"{eseeid}_{channel}"
         self._attr_name = None if self.device.channel_count < 2 else f"Channel {channel + 1}"
 
     async def async_added_to_hass(self) -> None:
-        """Register the go2rtc stream when the entity is added."""
+        """Start the stream source and let HA discover its WebRTC provider."""
         await super().async_added_to_hass()
         device = self.device
         api = self.coordinator.config_entry.options.get(CONF_GO2RTC_API, DEFAULT_GO2RTC_API)
         rtsp = self.coordinator.config_entry.options.get(CONF_GO2RTC_RTSP, DEFAULT_GO2RTC_RTSP)
+        command = bridge_command(
+            self.hass, self.eseeid, device.login_hash, self.channel, self._quality,
+            device.channel_count,
+        )
+        if (api.rstrip("/"), rtsp.rstrip("/")) == (DEFAULT_GO2RTC_API, DEFAULT_GO2RTC_RTSP):
+            local_stream = LocalStream(command)
+            try:
+                await local_stream.async_start()
+            except OSError:
+                _LOGGER.exception("Could not start the local stream for %s", self.name)
+            else:
+                self._local_stream = local_stream
+        else:
+            await self._async_register_external_stream(api, rtsp, command)
+        await self.async_refresh_providers(write_state=False)
+
+    async def _async_register_external_stream(
+        self, api: str, rtsp: str, command: list[str]
+    ) -> None:
+        """Keep explicit external go2rtc configurations working."""
+        command = [shutil.which("python3") or command[0], *command[1:], "--output", "{output}"]
         stream = Go2RtcStream(
             async_get_clientsession(self.hass),
             api,
             rtsp,
             stream_name(self.eseeid, self.channel),
-            bridge_command(
-                self.hass,
-                self.eseeid,
-                device.login_hash,
-                self.channel,
-                self._quality,
-                device.channel_count,
-            ),
+            shlex.join(command),
         )
         try:
             await stream.async_register()
@@ -123,7 +145,10 @@ class EzyLivCamera(EzyLivEntity, Camera):
         self._stream = stream
 
     async def async_will_remove_from_hass(self) -> None:
-        """Remove the go2rtc stream on teardown."""
+        """Remove the media source on teardown."""
+        if self._local_stream is not None:
+            await self._local_stream.async_stop()
+            self._local_stream = None
         await super().async_will_remove_from_hass()
         if self._stream is not None:
             await self._stream.async_unregister()
@@ -136,7 +161,9 @@ class EzyLivCamera(EzyLivEntity, Camera):
         return self.online
 
     async def stream_source(self) -> str | None:
-        """Return the RTSP URL served by go2rtc."""
+        """Return the source URL for HA's WebRTC and HLS players."""
+        if self._local_stream is not None:
+            return self._local_stream.url
         if self._stream is None:
             return None
         return self._stream.rtsp_source
@@ -144,7 +171,9 @@ class EzyLivCamera(EzyLivEntity, Camera):
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:
-        """Return a snapshot rendered by go2rtc."""
+        """Return a snapshot from the active media source."""
+        if self._local_stream is not None:
+            return await async_get_stream_image(self, width=width, height=height)
         if self._stream is None:
             return None
         return await self._stream.async_snapshot()

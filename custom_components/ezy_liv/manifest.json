@@ -1,6 +1,7 @@
 {
   "domain": "ezy_liv",
   "name": "CP Plus EzyLiv",
+  "after_dependencies": ["go2rtc"],
   "codeowners": [
     "@adityasanehi"
   ],

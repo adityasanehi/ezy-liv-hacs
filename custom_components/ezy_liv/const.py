@@ -28,8 +28,7 @@ CONNECT_CONFUSE = "JAE&.^F12"
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_TIMEOUT = 15
 
-# go2rtc, which ships inside Home Assistant Core and is used as the media
-# server. Values match the defaults of the bundled go2rtc add-on/integration.
+# Legacy external go2rtc settings. Keeping both defaults selects the local stream.
 CONF_GO2RTC_API = "go2rtc_api"
 CONF_GO2RTC_RTSP = "go2rtc_rtsp"
 DEFAULT_GO2RTC_API = "http://127.0.0.1:11984"
